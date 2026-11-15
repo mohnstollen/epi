@@ -8,6 +8,10 @@ from zoneinfo import ZoneInfo
 from .base import NotConfigured, get_json
 
 OPEN_METEO_DWD = "https://api.open-meteo.com/v1/dwd-icon"
+# ICON-D2 auf dem nativen Gitter des DWD. Das regelmäßige Lat-Lon-Gitter
+# (Modell "icon_d2") lädt Open-Meteo ab dem 30.11.2026 nicht mehr.
+ICON_D2 = "dwd_icon_d2_native"
+ICON_SEAMLESS = "icon_seamless"  # ICON-D2, danach ICON-EU/global (inkl. native Gitter)
 BRIGHTSKY_ALERTS = "https://api.brightsky.dev/alerts"
 DWD_POLLEN = "https://opendata.dwd.de/climate_environment/health/alerts/s31fg.json"
 
@@ -41,17 +45,22 @@ def _dt(text, tz):
 
 def fetch_weather(cfg):
     tz = ZoneInfo(cfg["timezone"])
-    d = get_json(OPEN_METEO_DWD, {
-        "latitude": cfg["latitude"],
-        "longitude": cfg["longitude"],
+    base = {"latitude": cfg["latitude"], "longitude": cfg["longitude"], "timezone": cfg["timezone"]}
+    current = {
+        **base,
         "current": "temperature_2m,apparent_temperature,weather_code,is_day,"
                    "wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+    }
+    cur = get_json(OPEN_METEO_DWD, {**current, "models": ICON_D2})["current"]
+    if cur.get("temperature_2m") is None or cur.get("weather_code") is None:
+        # Standort außerhalb des ICON-D2-Gebiets: ICON-EU/global verwenden
+        cur = get_json(OPEN_METEO_DWD, {**current, "models": ICON_SEAMLESS})["current"]
+    daily = get_json(OPEN_METEO_DWD, {
+        **base,
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset",
-        "models": "icon_seamless",  # ICON-D2, danach ICON-EU/global
+        "models": ICON_SEAMLESS,  # ICON-D2 reicht nur ~48 h, danach ICON-EU/global
         "forecast_days": 4,
-        "timezone": cfg["timezone"],
-    })
-    cur, daily = d["current"], d["daily"]
+    })["daily"]
     days = []
     for i, t in enumerate(daily["time"]):
         if daily["weather_code"][i] is None or daily["temperature_2m_max"][i] is None:

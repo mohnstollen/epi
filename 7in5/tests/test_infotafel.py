@@ -268,6 +268,26 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(q.history, [100, 101, 105, 110.0])
         self.assertAlmostEqual(q.change_pct, 4.7619, places=3)
 
+    def test_weather_models(self):
+        from unittest import mock
+        from infotafel.sources import weather
+        daily = {"daily": {"time": ["2026-11-30"], "weather_code": [3], "temperature_2m_max": [5.0],
+                           "temperature_2m_min": [1.0], "precipitation_sum": [0.0]}}
+
+        def fake(url, params):
+            if "daily" in params:
+                return daily
+            if params["models"] == weather.ICON_D2 and outside_d2:
+                return {"current": {"temperature_2m": None, "weather_code": None}}
+            return {"current": {"temperature_2m": 4.2, "weather_code": 61, "is_day": 1}}
+
+        for outside_d2, expected in ((False, ["dwd_icon_d2_native", "icon_seamless"]),
+                                     (True, ["dwd_icon_d2_native", "icon_seamless", "icon_seamless"])):
+            with mock.patch.object(weather, "get_json", side_effect=fake) as g:
+                w = weather.fetch_weather(demo_config())
+            self.assertEqual([c[0][1]["models"] for c in g.call_args_list], expected)
+            self.assertEqual((w.temperature, w.weather_code, len(w.days)), (4.2, 61, 1))
+
     def test_moon(self):
         self.assertEqual(moon(at(2026, 10, 26, 6)).name, "Vollmond")
         self.assertLess(moon(at(2026, 11, 9, 12)).illumination, 0.03)

@@ -130,7 +130,7 @@ versucht es nach 1, 2, 4, 8, 15 Minuten erneut.
 
 | Quelle | Daten | Key |
 |---|---|---|
-| [Open-Meteo](https://open-meteo.com/en/docs/dwd-api) (DWD ICON) | Wetter, Sonne | – |
+| [Open-Meteo](https://open-meteo.com/en/docs/dwd-api) (DWD ICON-D2 auf nativem Gitter, Vorhersage ICON seamless) | Wetter, Sonne | – |
 | [Bright Sky](https://brightsky.dev) | DWD-Unwetterwarnungen | – |
 | [DWD Open Data](https://opendata.dwd.de/climate_environment/health/alerts/) | Pollenflug-Gefahrenindex | – |
 | [Tankerkönig](https://creativecommons.tankerkoenig.de) | Spritpreise (MTS-K, CC BY 4.0) | ja |
