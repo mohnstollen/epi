@@ -14,6 +14,11 @@ log = logging.getLogger(__name__)
 
 USER_AGENT = "epi-dashboard/1.0 (Raspberry Pi e-Paper)"
 OPEN_METEO_DWD = "https://api.open-meteo.com/v1/dwd-icon"
+# ICON-D2 auf dem nativen Dreiecksgitter des DWD. Das regelmäßige Lat-Lon-Gitter
+# (Modell "icon_d2") wird von Open-Meteo ab dem 30.11.2026 nicht mehr geladen.
+ICON_D2 = "dwd_icon_d2_native"
+# Kombination aus ICON-D2, ICON-EU und ICON global; nutzt die nativen Gitter mit.
+ICON_SEAMLESS = "icon_seamless"
 TANKERKOENIG_LIST = "https://creativecommons.tankerkoenig.de/json/list.php"
 
 
@@ -74,11 +79,11 @@ def fetch_current_weather(cfg):
                    "weather_code,is_day,wind_speed_10m",
         "timezone": cfg.timezone,
     }
-    cur = _get_json(OPEN_METEO_DWD, {**params, "models": "icon_d2"})["current"]
+    cur = _get_json(OPEN_METEO_DWD, {**params, "models": ICON_D2})["current"]
     if cur.get("temperature_2m") is None or cur.get("weather_code") is None:
         # Standort außerhalb des ICON-D2-Gebiets: auf ICON-EU/global ausweichen
-        log.warning("ICON-D2 liefert keine Daten, verwende icon_seamless")
-        cur = _get_json(OPEN_METEO_DWD, {**params, "models": "icon_seamless"})["current"]
+        log.warning("ICON-D2 liefert keine Daten, verwende %s", ICON_SEAMLESS)
+        cur = _get_json(OPEN_METEO_DWD, {**params, "models": ICON_SEAMLESS})["current"]
     return CurrentWeather(
         temperature=cur["temperature_2m"],
         apparent_temperature=cur.get("apparent_temperature"),
@@ -99,7 +104,7 @@ def fetch_forecast(cfg, days=3):
         "latitude": cfg.latitude,
         "longitude": cfg.longitude,
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum",
-        "models": "icon_seamless",
+        "models": ICON_SEAMLESS,
         "forecast_days": days + 1,
         "timezone": cfg.timezone,
     })["daily"]
@@ -138,10 +143,10 @@ def fetch_hourly(cfg, hours=24):
                 result.append(HourValue(t, temp, prec or 0.0))
         return result[:hours]
 
-    result = parse(_get_json(OPEN_METEO_DWD, {**params, "models": "icon_d2"})["hourly"])
+    result = parse(_get_json(OPEN_METEO_DWD, {**params, "models": ICON_D2})["hourly"])
     if len(result) < hours:
-        log.warning("ICON-D2 liefert zu wenige Stundenwerte, verwende icon_seamless")
-        result = parse(_get_json(OPEN_METEO_DWD, {**params, "models": "icon_seamless"})["hourly"])
+        log.warning("ICON-D2 liefert zu wenige Stundenwerte, verwende %s", ICON_SEAMLESS)
+        result = parse(_get_json(OPEN_METEO_DWD, {**params, "models": ICON_SEAMLESS})["hourly"])
     return result
 
 

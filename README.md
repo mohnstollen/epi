@@ -36,7 +36,9 @@ Alles auf einer Seite, aktualisiert alle 10 Minuten:
   die [DWD-Schnittstelle von Open-Meteo](https://open-meteo.com/en/docs/dwd-api)
   abgerufen (kostenlos, kein Key, Lizenz CC BY 4.0).
   Das aktuelle Wetter und die 24-Stunden-Kurve kommen direkt aus **ICON-D2**
-  (`models=icon_d2`).
+  auf dem nativen Gitter des DWD (`models=dwd_icon_d2_native`). Das frühere
+  Modell `icon_d2` auf dem regelmäßigen Lat-Lon-Gitter lädt Open-Meteo ab dem
+  30.11.2026 nicht mehr nach.
   ICON-D2 rechnet nur ca. 48 Stunden voraus; für den dritten Tag der Vorhersage
   wird deshalb `icon_seamless` genutzt, das ICON-D2 verwendet, solange es
   Daten gibt, und danach mit ICON-EU des DWD ergänzt.
