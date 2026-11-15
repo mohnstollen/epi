@@ -130,12 +130,12 @@ def fetch_warnings(cfg):
     return parse_alerts(d, tz)
 
 
-def active_warnings(warnings, now, min_severity):
-    """Warnungen ab ``min_severity``, die jetzt gelten oder in den nächsten 12 h beginnen."""
+def active_warnings(warnings, now, min_severity, hours=24):
+    """Warnungen ab ``min_severity``, die jetzt gelten oder in den nächsten ``hours`` h beginnen."""
     if not warnings:
         return []
     rank = SEVERITY_RANK[min_severity]
-    soon = now + timedelta(hours=12)
+    soon = now + timedelta(hours=hours)
     return [w for w in warnings
             if w.rank >= rank
             and (w.expires is None or w.expires > now)

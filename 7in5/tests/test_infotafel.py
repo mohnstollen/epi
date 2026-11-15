@@ -355,6 +355,32 @@ class TweaksTest(unittest.TestCase):
         self.assertEqual(g.call_args_list[0][0][1]["vehicleMaxSpeed"], 130)
         self.assertNotIn("vehicleMaxSpeed", g.call_args_list[1][0][1])
 
+    def test_minor_warning_tomorrow(self):
+        # Herzogenaurach, So 15.11. nachmittags: Windböen-Warnung (Stufe 1) für Mo 06–18 Uhr
+        from types import SimpleNamespace
+        from infotafel.app import warnings_for
+        from infotafel.sources.weather import Warning
+        from infotafel.views.wetter import _no_warning_text
+        now = at(2026, 11, 15, 16, 0)
+        boeen = Warning("minor", "WINDBÖEN", "Amtliche WARNUNG vor WINDBÖEN", "Es treten Windböen …",
+                        at(2026, 11, 16, 6), at(2026, 11, 16, 18))
+        cfg = demo_config()
+        values = demo_values(now)
+        values["warnings"] = [boeen]
+        data = StaticData(cfg, values)
+
+        self.assertEqual(warnings_for(cfg, data, now), [boeen])
+        self.assertEqual(warnings_for(cfg, data, now, night=True), [])
+        self.assertEqual(len(make_frame(cfg, data, now, "wetter").to_buffer()), 48000)
+
+        def text(cfg, now):
+            return _no_warning_text(SimpleNamespace(cfg=cfg, data=data, now=now))
+        cfg["warnings"]["min_severity"] = "moderate"
+        self.assertEqual(warnings_for(cfg, data, now), [])
+        self.assertEqual(text(cfg, now), "Keine Warnung ab Stufe 2 · 1 schwächere ausgeblendet")
+        cfg["warnings"]["min_severity"] = "minor"
+        self.assertEqual(text(cfg, at(2026, 11, 15, 5, 0)), "Keine aktuelle Warnung · ab Mo 06:00: Windböen")
+
     def test_many_routes_render(self):
         from infotafel.sources.mobility import RouteTime
         now = at(2026, 11, 9, 7, 30)

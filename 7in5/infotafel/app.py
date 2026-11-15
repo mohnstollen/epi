@@ -32,8 +32,9 @@ def etag(buffer):
 
 
 def warnings_for(cfg, data, now, night=False):
-    key = "night_min_severity" if night else "min_severity"
-    return active_warnings(data.get("warnings"), now, cfg["warnings"][key])
+    if night:  # nachts nur wecken, wenn die Warnung bald beginnt
+        return active_warnings(data.get("warnings"), now, cfg["warnings"]["night_min_severity"], hours=12)
+    return active_warnings(data.get("warnings"), now, cfg["warnings"]["min_severity"])
 
 
 def make_frame(cfg, data, now, view=None):

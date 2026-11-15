@@ -26,7 +26,7 @@ das fertige Bild, zeigt es an und schläft.
 * **Unterwegs:** Fahrtzeit Zuhause → Büro mit Abweichung zur üblichen Fahrzeit,
   Verkehrsmeldungen im Umkreis (A73, A3 …), Busabfahrten Münchener Straße
   (gefiltert nach Linien/Richtungen, als Uhrzeit), Spritpreise.
-* **Wetter:** aktuell + 4 Tage, amtliche DWD-Warnung, Pollenflug, Sonnenauf-/
+* **Wetter:** aktuell + 4 Tage, amtliche DWD-Warnung (alle Stufen, die jetzt gelten oder in den nächsten 24 h beginnen; Schwelle über `warnings.min_severity`), Pollenflug, Sonnenauf-/
   -untergang, Mondphase.
 * **Nachrichten & Märkte:** tagesschau-Schlagzeilen, Indizes/Rohstoffe/Aktien
   mit 10-Tage-Verlauf.

@@ -36,7 +36,7 @@ DEFAULTS = {
             "warnings_wake": True,
         },
     },
-    "warnings": {"enabled": True, "min_severity": "moderate", "night_min_severity": "severe"},
+    "warnings": {"enabled": True, "min_severity": "minor", "night_min_severity": "severe"},
     "pollen": {"enabled": True, "partregion_id": 123, "types": ["Hasel", "Erle", "Birke", "Gräser"]},
     "fuel": {
         "api_key": "",

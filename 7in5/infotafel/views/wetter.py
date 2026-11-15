@@ -2,7 +2,7 @@
 from .. import icons
 from ..icons import day_code, describe, draw_icon
 from ..render import PAD, WEEKDAYS, W, de_num, mono, sans, temp
-from ..sources.weather import moon
+from ..sources.weather import SEVERITY_RANK, moon
 
 COMPASS = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"]
 
@@ -46,14 +46,34 @@ def _days(cv, ctx, w, x0, x1, y):
     cv.draw.rectangle((x0, y, x0 + 1, y + 132), fill=0)
 
 
+def _when(dt, now):
+    day = "" if dt.date() == now.date() else f"{WEEKDAYS[dt.weekday()]} "
+    return f"{day}{dt:%H:%M}"
+
+
+def _no_warning_text(ctx):
+    """Text für das Warnfeld, wenn keine Warnung angezeigt wird – ohne zu verschweigen,
+    dass es spätere oder schwächere Warnungen gibt."""
+    warnings = ctx.data.get("warnings")
+    if warnings is None:
+        return "Warnungen: keine Daten"
+    pending = [w for w in warnings if w.expires is None or w.expires > ctx.now]
+    rank = SEVERITY_RANK[ctx.cfg["warnings"]["min_severity"]]
+    later = sorted((w for w in pending if w.rank >= rank and w.onset), key=lambda w: w.onset)
+    if later:
+        return f"Keine aktuelle Warnung · ab {_when(later[0].onset, ctx.now)}: {later[0].event.capitalize()}"
+    if pending:
+        return f"Keine Warnung ab Stufe {rank} · {len(pending)} schwächere ausgeblendet"
+    return "Keine amtlichen Wetterwarnungen"
+
+
 def _warning(cv, ctx, y):
     warnings = ctx.warnings
     if not warnings:
         src = ctx.data.sources["warnings"]
         if not src.configured:
             return y
-        text = "Keine amtlichen Wetterwarnungen" if ctx.data.get("warnings") is not None \
-            else "Warnungen: keine Daten"
+        text = cv.fit(_no_warning_text(ctx), sans(18), W - 2 * PAD - 90)
         cv.draw.rectangle((PAD, y, W - PAD, y + 40), outline=0, width=2)
         cv.text((PAD + 14, y + 20), text, sans(18), "lm")
         cv.text((W - PAD - 14, y + 20), "DWD", sans(14, "semibold"), "rm")
@@ -68,10 +88,7 @@ def _warning(cv, ctx, y):
     when = ""
     if w.onset and w.expires:
         same = w.onset.date() == w.expires.date()
-        def fmt(dt):
-            day = "" if dt.date() == ctx.now.date() else f"{WEEKDAYS[dt.weekday()]} "
-            return f"{day}{dt:%H:%M}"
-        when = f"{fmt(w.onset)} bis {fmt(w.expires) if not same else f'{w.expires:%H:%M}'}"
+        when = f"{_when(w.onset, ctx.now)} bis {_when(w.expires, ctx.now) if not same else f'{w.expires:%H:%M}'}"
     detail = " · ".join(x for x in (when, w.description) if x)
     cv.text((tx, y + 34), cv.fit(detail, sans(16), W - PAD - 14 - tx), sans(16), "la", 255)
     more = f"+{len(warnings) - 1}" if len(warnings) > 1 else "DWD"
