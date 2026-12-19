@@ -69,7 +69,7 @@ def _incidents(cv, ctx, y, bottom):
     for i, inc in enumerate(shown):
         icons.INCIDENT_ICONS[inc.kind](cv.draw, PAD, y + 4, 22)
         tx = PAD + 32
-        cv.text((tx, y), cv.fit(inc.title, sans(18, "bold"), LEFT_R - tx), sans(18, "bold"))
+        cv.text((tx, y), cv.fit(inc.headline, sans(18, "bold"), LEFT_R - tx), sans(18, "bold"))
         cv.text((tx, y + 23), cv.fit(inc.text, sans(16), LEFT_R - tx), sans(16))
         y += row_h
         if i < len(shown) - 1:

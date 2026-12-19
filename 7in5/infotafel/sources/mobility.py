@@ -256,14 +256,19 @@ def fetch_routes(cfg):
 @dataclass
 class Incident:
     road: str
-    title: str      # z. B. "A73 Erlangen-Nord – Baiersdorf"
-    text: str       # kurze Beschreibung
+    title: str      # Ort, z. B. "A73 Erlangen-Nord – Baiersdorf"
+    text: str       # Details: Richtung, Ortsangabe, Zeitverlust
     kind: str       # unfall, stau, sperrung, baustelle, sonstiges
     distance_km: float
+    cause: str = ""  # was los ist, z. B. "Stau", "Unfall", "Baustelle"
 
     @property
     def rank(self):
         return {"unfall": 0, "sperrung": 1, "stau": 2, "sonstiges": 3, "baustelle": 4}[self.kind]
+
+    @property
+    def headline(self):
+        return f"{self.cause} · {self.title}" if self.cause else self.title
 
 
 def _kind(text):
@@ -272,18 +277,36 @@ def _kind(text):
         return "unfall"
     if "gesperrt" in t or "sperrung" in t or "vollsperr" in t:
         return "sperrung"
-    if "stau" in t or "stockender" in t or "zähfließend" in t:
+    if "stau" in t or "stockend" in t or "zähfließend" in t or "stillstand" in t:
         return "stau"
     if "baustelle" in t or "bauarbeiten" in t or "fahrbahnverengung" in t:
         return "baustelle"
     return "sonstiges"
 
 
-_SKIP = re.compile(r"^(beginn|ende|dauer|start|stand|seit|bis)\b|^\d{1,2}\.\d{1,2}\.", re.I)
+_SKIP = re.compile(r"^(beginn|ende|dauer|start|stand|seit|bis|ereignisnummer|ereignismeldung)\b"
+                   r"|^\d{1,2}\.\d{1,2}\.", re.I)
+_TRAFFIC_TYPE = {"QUEUING_TRAFFIC": "Stau", "STATIONARY_TRAFFIC": "Stillstand",
+                 "SLOW_TRAFFIC": "Zähfließend", "HEAVY_TRAFFIC": "Dichter Verkehr",
+                 "UNSPECIFIED_ABNORMAL_TRAFFIC": "Behinderung"}
+_GENERIC = {"angespannte verkehrslage", "zusammengesetzte verkehrsinformation", "verkehrsmeldung",
+            "behinderung"}
+
+
+def _place(title, road):
+    """'A3 | Lachgraben - Lachgraben' -> 'A3 Lachgraben'."""
+    t = " ".join(str(title).replace("|", " ").split())
+    if t.upper().startswith(road.upper()):
+        t = t[len(road):].strip()
+    parts = [p.strip() for p in re.split(r"\s+-\s+", t) if p.strip()]
+    if len(parts) == 2 and parts[0] == parts[1]:
+        parts = parts[:1]
+    return " ".join(x for x in (road, " – ".join(parts)) if x)
 
 
 def parse_autobahn(d, road, home, radius_km):
     result = []
+    loc_prefix = re.compile(rf"^{re.escape(road)}\s*:", re.I)
     for key in ("warning", "closure"):
         for w in d.get(key, []):
             if w.get("future"):
@@ -295,19 +318,55 @@ def parse_autobahn(d, road, home, radius_km):
                 continue
             if dist > radius_km:
                 continue
-            title = " ".join(str(w.get("title", "")).replace("|", " ").split())
-            if not title.upper().startswith(road.upper()):
-                title = f"{road} {title}"
+            title = _place(w.get("title", ""), road)
             subtitle = " ".join(str(w.get("subtitle", "")).split())
-            lines = [" ".join(str(x).split()) for x in w.get("description") or []]
-            lines = [x for x in lines if x and not _SKIP.match(x) and x not in (title, subtitle)
-                     and not x.upper().startswith(road.upper() + " ")]
-            text = " · ".join(p for p in (subtitle, lines[0] if lines else "") if p)
-            all_text = " ".join([title, subtitle, *lines])
-            kind = _kind(all_text)
+            causes, spot, speed = [], "", ""
+            for raw in w.get("description") or []:
+                x = " ".join(str(raw).split()).lstrip("-• ").strip()
+                if not x or _SKIP.match(x):
+                    continue
+                if loc_prefix.match(x):
+                    # "A3: Nürnberg -> Würzburg, 1.1 km vor Lachgraben, aus Richtung …"
+                    bits = [b.strip() for b in x.split(",")]
+                    if len(bits) > 1 and not bits[1].startswith("zwischen"):
+                        spot = re.sub(r"(\d)\.(\d)", r"\1,\2", bits[1])
+                    continue
+                if x.upper().startswith(road.upper() + " ") or x in (title, subtitle):
+                    continue
+                x = re.sub(r",?\s*seit\b.*$", "", x).strip()
+                low = x.lower()
+                if low.startswith("reisezeitverlust"):
+                    continue
+                if low.startswith("durchschnittsgeschwindigkeit"):
+                    m = re.search(r"\d+\s*km/h", x)
+                    speed = f"Ø {m.group(0)}" if m else ""
+                    continue
+                if x and x not in causes:
+                    causes.append(x)
+            specific = [c for c in causes if c.lower() not in _GENERIC]
+            causes = specific or causes
+            ttype = _TRAFFIC_TYPE.get(w.get("abnormalTrafficType") or "")
+            if ttype and (not specific or ttype in ("Stau", "Stillstand", "Zähfließend")) \
+                    and _kind(" ".join(specific)) != "stau":
+                causes = [ttype] + specific
+            if key == "closure" and not causes:
+                causes.append("Sperrung")
+            cause = ", ".join(causes[:2]) or "Ursache unbekannt"
+            direction = ""
+            if "->" in subtitle:
+                direction = "Ri. " + subtitle.split("->")[-1].strip()
+            elif subtitle:
+                direction = subtitle
+            delay = w.get("delayTimeValue")
+            try:
+                delay = f"+{int(float(delay))} min" if delay and float(delay) > 0 else ""
+            except (TypeError, ValueError):
+                delay = ""
+            text = " · ".join(p for p in (delay, speed, direction, spot) if p)
+            kind = _kind(" ".join([cause, *causes]))
             if key == "closure" and kind == "sonstiges":
                 kind = "sperrung"
-            result.append(Incident(road, title, text, kind, dist))
+            result.append(Incident(road, title, text, kind, dist, cause))
     return result
 
 
@@ -330,10 +389,10 @@ def parse_tomtom_incidents(d, home, radius_km):
         fr, to = p.get("from") or "", p.get("to") or ""
         title = " ".join(x for x in (road, f"{fr} – {to}" if fr and to else fr or to) if x)
         delay = p.get("delay")
-        text = events + (f" · +{round(delay / 60)} min" if delay else "")
+        text = f"+{round(delay / 60)} min" if delay else ""
         kind = {1: "unfall", 6: "stau", 7: "sperrung", 8: "sperrung", 9: "baustelle"}.get(
             p.get("iconCategory"), _kind(events))
-        result.append(Incident(road, title or events, text, kind, dist))
+        result.append(Incident(road, title or events, text, kind, dist, events))
     return result
 
 
@@ -368,7 +427,7 @@ def fetch_incidents(cfg):
     # Gleiche Meldung aus warning und closure nur einmal
     seen, unique = set(), []
     for i in sorted(result, key=lambda i: (i.rank, i.distance_km)):
-        if (i.title, i.text) not in seen:
-            seen.add((i.title, i.text))
+        if (i.title, i.text, i.cause) not in seen:
+            seen.add((i.title, i.text, i.cause))
             unique.append(i)
     return unique

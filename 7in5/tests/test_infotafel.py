@@ -233,7 +233,27 @@ class ParserTest(unittest.TestCase):
         items = parse_autobahn(d, "A73", (49.5672, 10.8819), 25)
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0].kind, "unfall")
-        self.assertIn("Unfall", items[0].text)
+        self.assertEqual(items[0].cause, "Unfall, Stau")
+        self.assertEqual(items[0].title, "A73 Erlangen-Nord – Baiersdorf-Süd")
+
+    def test_autobahn_structured(self):
+        home = (49.5672, 10.8819)
+        d = {"warning": [
+            {"title": "A3 | Lachgraben - Lachgraben", "subtitle": " Nürnberg -> Würzburg",
+             "description": ["Beginn: 18.12.26 um 08:00 Uhr", "", "A3: Nürnberg -> Würzburg, 1.1 km vor "
+                             "Lachgraben, aus Richtung Kleinauweiher", " ", "Ereignisnummer: NLNB_1"],
+             "coordinate": {"lat": 49.61, "long": 10.92}, "future": False},
+            {"title": "A3 | Höchstadt-Ost - Erlangen-West", "subtitle": "Würzburg -> Nürnberg",
+             "abnormalTrafficType": "QUEUING_TRAFFIC", "delayTimeValue": "10",
+             "description": ["Angespannte Verkehrslage, seit 19.12.2026, 08:49",
+                             "A3: Würzburg -> Nürnberg, zwischen 1.7 km hinter AS Höchstadt-Ost und Erlangen-West",
+                             "Ereignismeldung:", "- Im Stillstand", "- Reisezeitverlust: 10 Minuten"],
+             "coordinate": {"lat": 49.62, "long": 10.85}, "future": False},
+        ]}
+        a, b = parse_autobahn(d, "A3", home, 25)
+        self.assertEqual((a.headline, a.text),
+                         ("Ursache unbekannt · A3 Lachgraben", "Ri. Würzburg · 1,1 km vor Lachgraben"))
+        self.assertEqual((b.kind, b.cause, b.text), ("stau", "Im Stillstand", "+10 min · Ri. Nürnberg"))
 
     def test_alerts(self):
         d = {"alerts": [{"status": "actual", "severity": "moderate", "event_de": "STURMBÖEN",

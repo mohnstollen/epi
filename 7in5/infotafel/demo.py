@@ -76,11 +76,11 @@ def demo_values(now):
         "routes": [RouteTime("Zuhause → Büro", 28, 20, now + timedelta(minutes=28))],
         "incidents": [
             Incident("A73", "A73 Erlangen-Nord – Baiersdorf-Süd",
-                     "Richtung Bamberg · Unfall, rechter Fahrstreifen gesperrt", "unfall", 9.5),
+                     "Ri. Bamberg · rechter Fahrstreifen gesperrt", "unfall", 9.5, "Unfall"),
             Incident("A3", "A3 Höchstadt-Ost – Erlangen-West",
-                     "Richtung Nürnberg · Baustelle, Fahrbahnverengung, 80 km/h", "baustelle", 6.1),
+                     "Ri. Nürnberg · 80 km/h", "baustelle", 6.1, "Baustelle, Fahrbahnverengung"),
             Incident("A73", "A73 Erlangen-Bruck – Erlangen-Zentrum",
-                     "Richtung Nürnberg · 3 km Stau", "stau", 7.0),
+                     "+12 min · Ri. Nürnberg", "stau", 7.0, "Stau"),
         ],
         "news": [Feed("tagesschau.de", "https://www.tagesschau.de/xml/rss2/", [
             Headline("Bundestag beschließt Haushalt für 2027 nach langer Debatte über Investitionen und Schuldenbremse",
