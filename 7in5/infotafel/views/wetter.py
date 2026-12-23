@@ -2,7 +2,7 @@
 from .. import icons
 from ..icons import day_code, describe, draw_icon
 from ..render import PAD, WEEKDAYS, W, de_num, mono, sans, temp
-from ..sources.weather import SEVERITY_RANK, moon
+from ..sources.weather import SEVERITY_RANK, all_warnings, moon
 
 COMPASS = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"]
 
@@ -54,9 +54,12 @@ def _when(dt, now):
 def _no_warning_text(ctx):
     """Text für das Warnfeld, wenn keine Warnung angezeigt wird – ohne zu verschweigen,
     dass es spätere oder schwächere Warnungen gibt."""
-    warnings = ctx.data.get("warnings")
+    warnings = all_warnings(ctx.data)
     if warnings is None:
         return "Warnungen: keine Daten"
+    floods_on = ctx.data.sources["floods"].configured
+    missing = [name for name, key in (("Wetter", "warnings"), ("Hochwasser", "floods"))
+               if ctx.data.get(key) is None and ctx.data.sources[key].configured]
     pending = [w for w in warnings if w.expires is None or w.expires > ctx.now]
     rank = SEVERITY_RANK[ctx.cfg["warnings"]["min_severity"]]
     later = sorted((w for w in pending if w.rank >= rank and w.onset), key=lambda w: w.onset)
@@ -64,19 +67,42 @@ def _no_warning_text(ctx):
         return f"Keine aktuelle Warnung · ab {_when(later[0].onset, ctx.now)}: {later[0].event.capitalize()}"
     if pending:
         return f"Keine Warnung ab Stufe {rank} · {len(pending)} schwächere ausgeblendet"
-    return "Keine amtlichen Wetterwarnungen"
+    if missing:
+        known = "Wetter" if missing == ["Hochwasser"] else "Hochwasser"
+        return f"Keine amtlichen {known}warnungen · {missing[0]}: keine Daten"
+    return "Keine amtlichen Wetter- und Hochwasserwarnungen" if floods_on else "Keine amtlichen Wetterwarnungen"
+
+
+def _period(w, now):
+    if w.onset and w.expires:
+        same = w.onset.date() == w.expires.date()
+        return f"{_when(w.onset, now)} bis {f'{w.expires:%H:%M}' if same else _when(w.expires, now)}"
+    return f"seit {_when(w.onset, now)}" if w.onset and w.onset <= now else ""
+
+
+def _second_warning(cv, ctx, w, more, y):
+    """Zweite Warnung einzeilig im Rahmen unter der ersten."""
+    h = 32
+    cv.draw.rectangle((PAD, y, W - PAD, y + h), outline=0, width=2)
+    icons.warning(cv.draw, PAD + 18, y + 6, 20, 0)
+    right = f"+{more} · {w.source}" if more else w.source
+    f_right = sans(14, "semibold")
+    cv.text((W - PAD - 12, y + h / 2), right, f_right, "rm")
+    text = " · ".join(x for x in (w.headline or f"Warnung vor {w.event}", _period(w, ctx.now)) if x)
+    room = W - PAD - 24 - cv.width(right, f_right) - (PAD + 60)
+    cv.text((PAD + 60, y + h / 2), cv.fit(text, sans(17, "semibold"), room), sans(17, "semibold"), "lm")
+    return y + h + 10
 
 
 def _warning(cv, ctx, y):
     warnings = ctx.warnings
     if not warnings:
-        src = ctx.data.sources["warnings"]
-        if not src.configured:
+        if not any(ctx.data.sources[n].configured for n in ("warnings", "floods")):
             return y
         text = cv.fit(_no_warning_text(ctx), sans(18), W - 2 * PAD - 90)
         cv.draw.rectangle((PAD, y, W - PAD, y + 40), outline=0, width=2)
         cv.text((PAD + 14, y + 20), text, sans(18), "lm")
-        cv.text((W - PAD - 14, y + 20), "DWD", sans(14, "semibold"), "rm")
+        cv.text((W - PAD - 14, y + 20), "DWD" if not ctx.data.sources["floods"].configured else "DWD/LHP", sans(14, "semibold"), "rm")
         return y + 52
     w = warnings[0]
     h = 62
@@ -85,14 +111,11 @@ def _warning(cv, ctx, y):
     tx = PAD + 60
     title = w.headline or f"Warnung vor {w.event}"
     cv.text((tx, y + 6), cv.fit(title.upper(), sans(20, "bold"), W - PAD - 70 - tx), sans(20, "bold"), "la", 255)
-    when = ""
-    if w.onset and w.expires:
-        same = w.onset.date() == w.expires.date()
-        when = f"{_when(w.onset, ctx.now)} bis {_when(w.expires, ctx.now) if not same else f'{w.expires:%H:%M}'}"
-    detail = " · ".join(x for x in (when, w.description) if x)
+    detail = " · ".join(x for x in (_period(w, ctx.now), w.description) if x)
     cv.text((tx, y + 34), cv.fit(detail, sans(16), W - PAD - 14 - tx), sans(16), "la", 255)
-    more = f"+{len(warnings) - 1}" if len(warnings) > 1 else "DWD"
-    cv.text((W - PAD - 12, y + 8), more, sans(14, "semibold"), "ra", 255)
+    cv.text((W - PAD - 12, y + 8), w.source, sans(14, "semibold"), "ra", 255)
+    if len(warnings) > 1:
+        return _second_warning(cv, ctx, warnings[1], len(warnings) - 2, y + h + 6)
     return y + h + 12
 
 
@@ -153,7 +176,7 @@ def _moon(cv, ctx, x0, x1, y):
 
 
 def draw(cv, ctx):
-    stale = ctx.data.stale("weather", "warnings", "pollen")
+    stale = ctx.data.stale("weather", "warnings", "floods", "pollen")
     cv.header(ctx, f"Wetter · {ctx.cfg['location_name']}" if ctx.cfg["location_name"] else "Wetter",
               icons.cloud, stale)
     w = ctx.data.get("weather")

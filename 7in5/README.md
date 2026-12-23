@@ -26,14 +26,17 @@ das fertige Bild, zeigt es an und schläft.
 * **Unterwegs:** Fahrtzeit Zuhause → Büro mit Abweichung zur üblichen Fahrzeit,
   Verkehrsmeldungen im Umkreis (A73, A3 …), Busabfahrten Münchener Straße
   (gefiltert nach Linien/Richtungen, als Uhrzeit), Spritpreise.
-* **Wetter:** aktuell + 4 Tage, amtliche DWD-Warnung (alle Stufen, die jetzt gelten oder in den nächsten 24 h beginnen; Schwelle über `warnings.min_severity`), Pollenflug, Sonnenauf-/
+* **Wetter:** aktuell + 4 Tage, amtliche DWD-Warnung (alle Stufen, die jetzt gelten oder in den nächsten 24 h beginnen; Schwelle über `warnings.min_severity`), amtliche Hochwasserwarnung für den Standort (abschaltbar mit `warnings.flood = false`), Pollenflug, Sonnenauf-/
   -untergang, Mondphase.
 * **Nachrichten & Märkte:** tagesschau-Schlagzeilen, Indizes/Rohstoffe/Aktien
   mit 10-Tage-Verlauf.
 * **Termine & Countdowns:** nächster Geburtstag, Ferien-Countdown, Feiertage in
   Bayern, Kalender der nächsten 7 Tage (inkl. Müllabfuhr und Geburtstagen).
 
-Eine **aktive Unwetterwarnung** erscheint in jeder Ansicht in der Kopfzeile.
+Eine **aktive Wetter- oder Hochwasserwarnung** erscheint in der Kopfzeile aller
+Ansichten außer „Wetter“ (dort steht sie ausführlich im Warnfeld). Gibt es mehrere,
+steht dort die mit der höchsten Stufe, bei gleicher Stufe Hochwasser vor Wetter;
+`+1` heißt: eine weitere Warnung.
 Ein `!` vor dem Datum heißt: Mindestens eine Quelle dieser Ansicht konnte zuletzt
 nicht aktualisiert werden (es werden die letzten Daten gezeigt).
 
@@ -132,6 +135,7 @@ versucht es nach 1, 2, 4, 8, 15 Minuten erneut.
 |---|---|---|
 | [Open-Meteo](https://open-meteo.com/en/docs/dwd-api) (DWD ICON-D2 auf nativem Gitter, Vorhersage ICON seamless) | Wetter, Sonne | – |
 | [Bright Sky](https://brightsky.dev) | DWD-Unwetterwarnungen | – |
+| [NINA](https://warnung.bund.de) (Hochwasserzentralen der Länder, LHP) | Hochwasserwarnungen | – |
 | [DWD Open Data](https://opendata.dwd.de/climate_environment/health/alerts/) | Pollenflug-Gefahrenindex | – |
 | [Tankerkönig](https://creativecommons.tankerkoenig.de) | Spritpreise (MTS-K, CC BY 4.0) | ja |
 | [Bahnland Bayern](https://bahnland-bayern.de) (EFA) oder start.vag.de | Abfahrten mit Echtzeit | – |

@@ -63,6 +63,15 @@ def temp(value):
     return f"{round(value)}°".replace("-", "−")
 
 
+def until(dt, now):
+    """Ende einer Warnung: "18:00", "MORGEN 18:00", "SA 10:00" oder ab einer Woche "02.01."."""
+    days = (dt.date() - now.date()).days
+    if days >= 7:
+        return f"{dt.day:02d}.{dt.month:02d}."
+    day = "" if days <= 0 else "MORGEN " if days == 1 else f"{WEEKDAYS[dt.weekday()].upper()} "
+    return f"{day}{dt:%H:%M}"
+
+
 def short_date(d):
     return f"{WEEKDAYS[d.weekday()]} {d.day:02d}.{d.month:02d}."
 
@@ -179,13 +188,17 @@ class Canvas:
         if ctx.warnings and ctx.view != "wetter":
             # Aktive Unwetterwarnung statt der Seitenpunkte, zwischen Titel und Datum
             w = ctx.warnings[0]
-            text = w.event.upper() or "UNWETTERWARNUNG"
+            text = short = w.event.upper() or "UNWETTERWARNUNG"
             if w.expires:
-                text += f" BIS {'MORGEN ' if w.expires.date() != ctx.now.date() else ''}{w.expires:%H:%M}"
+                text += f" BIS {until(w.expires, ctx.now)}"
+            more = f"  +{len(ctx.warnings) - 1}" if len(ctx.warnings) > 1 else ""
             x0, x1 = title_end + 24, date_start - 24
             d.rectangle((x0 - 10, 6, x1 + 10, HEADER - 7), fill=WHITE)
             f = sans(18, "bold")
-            text = self.fit(text, f, x1 - x0 - 32)
+            room = x1 - x0 - 32 - self.width(more, f)
+            if self.width(text, f) > room:  # lieber ohne Ende als mit abgeschnittener Uhrzeit
+                text = short
+            text = self.fit(text, f, room) + more
             tw = self.width(text, f) + 32
             x = (x0 + x1) / 2 - tw / 2
             icons.warning(d, x, 12, 24, BLACK)

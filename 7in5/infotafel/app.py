@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from . import schedule
 from .render import Context
-from .sources.weather import active_warnings
+from .sources.weather import active_warnings, all_warnings
 from .views import render
 
 
@@ -33,8 +33,8 @@ def etag(buffer):
 
 def warnings_for(cfg, data, now, night=False):
     if night:  # nachts nur wecken, wenn die Warnung bald beginnt
-        return active_warnings(data.get("warnings"), now, cfg["warnings"]["night_min_severity"], hours=12)
-    return active_warnings(data.get("warnings"), now, cfg["warnings"]["min_severity"])
+        return active_warnings(all_warnings(data), now, cfg["warnings"]["night_min_severity"], hours=12)
+    return active_warnings(all_warnings(data), now, cfg["warnings"]["min_severity"])
 
 
 def make_frame(cfg, data, now, view=None):

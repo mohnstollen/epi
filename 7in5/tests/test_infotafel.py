@@ -366,7 +366,7 @@ class TweaksTest(unittest.TestCase):
                         at(2026, 11, 16, 6), at(2026, 11, 16, 18))
         cfg = demo_config()
         values = demo_values(now)
-        values["warnings"] = [boeen]
+        values["warnings"], values["floods"] = [boeen], []
         data = StaticData(cfg, values)
 
         self.assertEqual(warnings_for(cfg, data, now), [boeen])
@@ -380,6 +380,55 @@ class TweaksTest(unittest.TestCase):
         self.assertEqual(text(cfg, now), "Keine Warnung ab Stufe 2 · 1 schwächere ausgeblendet")
         cfg["warnings"]["min_severity"] = "minor"
         self.assertEqual(text(cfg, at(2026, 11, 15, 5, 0)), "Keine aktuelle Warnung · ab Mo 06:00: Windböen")
+
+    def test_flood_and_wind(self):
+        # Herzogenaurach, 23.12.2026: Hochwasser-Vorwarnung und Windböen (beide Stufe 1)
+        from infotafel.app import warnings_for
+        from infotafel.render import until
+        from infotafel.sources.weather import Warning, parse_flood
+        now = at(2026, 12, 23, 14, 0)
+        flood = parse_flood({"status": "Actual", "msgType": "Alert", "info": [{
+            "language": "de-DE", "severity": "Unknown", "headline": "Vorwarnung Hochwassergefahr",
+            "description": "Pegel steigen<br/>an &amp; mehr", "onset": "2026-12-23T08:00:00+01:00",
+            "expires": "2026-12-26T10:00:00+01:00"}]}, TZ)
+        self.assertEqual((flood.severity, flood.event, flood.description),
+                         ("minor", "HOCHWASSERGEFAHR", "Pegel steigen an & mehr"))
+        self.assertEqual(until(flood.expires, now), "SA 10:00")
+        self.assertIsNone(parse_flood({"msgType": "Cancel", "info": [{}]}, TZ))
+
+        def wind(severity):
+            return Warning(severity, "WINDBÖEN", "", "", at(2026, 12, 23, 6), at(2026, 12, 24, 18))
+        cfg = demo_config()
+        for severity, first in (("minor", flood), ("moderate", None)):
+            w = wind(severity)
+            data = StaticData(cfg, {**demo_values(now), "warnings": [w], "floods": [flood]})
+            self.assertEqual(warnings_for(cfg, data, now)[0], first or w)
+        # Fällt eine Quelle aus, bleibt die andere sichtbar
+        data = StaticData(cfg, {"floods": [flood]})
+        self.assertEqual(warnings_for(cfg, data, now), [flood])
+
+    def test_fetch_floods_by_location(self):
+        import urllib.error
+        from unittest import mock
+        from infotafel.sources import weather
+        cfg = demo_config()
+
+        def box(x0, x1):
+            return {"features": [{"geometry": {"type": "Polygon", "coordinates": [
+                [[x0, 49], [x1, 49], [x1, 50], [x0, 50], [x0, 49]]]}}]}
+
+        def fake(url, *a, **kw):
+            if url.endswith("mapData.json"):
+                return [{"id": i, "type": "Alert"} for i in ("hier", "dort", "weg")]
+            if "weg" in url:
+                raise urllib.error.HTTPError(url, 404, "", {}, None)
+            if url.endswith(".geojson"):
+                return box(10, 11) if "hier" in url else box(12, 13)
+            self.assertIn("hier", url)
+            return {"info": [{"language": "DE", "severity": "Severe", "headline": "Hochwasserwarnung"}]}
+        with mock.patch.object(weather, "get_json", fake), mock.patch.dict(weather._areas, clear=True):
+            floods = weather.fetch_floods(cfg)
+        self.assertEqual([(w.severity, w.event) for w in floods], [("severe", "HOCHWASSER")])
 
     def test_many_routes_render(self):
         from infotafel.sources.mobility import RouteTime

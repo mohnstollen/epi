@@ -40,6 +40,8 @@ warnings_wake = true         # bei Warnung ab warnings.night_min_severity: Wette
 # --- Wetter-Ansicht ---------------------------------------------------------------
 [warnings]                   # DWD-Warnungen über Bright Sky (kein Key)
 enabled = true
+flood = true                 # zusätzlich Hochwasserwarnungen für den Standort (NINA, kein Key);
+                             # Vorwarnungen zählen als "minor"
 min_severity = "minor"       # minor (Stufe 1, gelb) | moderate (2) | severe (3) | extreme (4)
 night_min_severity = "severe"
 

@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 SOURCES = {
     "weather": (weather.fetch_weather, 15 * 60, 120),
     "warnings": (weather.fetch_warnings, 5 * 60, 120),
+    "floods": (weather.fetch_floods, 10 * 60, 120),
     "pollen": (weather.fetch_pollen, 3 * 3600, 600),
     "fuel": (mobility.fetch_fuel, 5 * 60, 300),          # Tankerkönig: höchstens alle 5 min
     "departures": (mobility.fetch_departures, 60, 60),

@@ -1,6 +1,11 @@
 """Wetter (DWD ICON über Open-Meteo), Unwetterwarnungen (DWD über Bright Sky),
-Pollenflug (DWD Open Data) und Mondphase (lokal berechnet)."""
+Hochwasserwarnungen (Hochwasserzentralen der Länder über NINA), Pollenflug
+(DWD Open Data) und Mondphase (lokal berechnet)."""
+import html
 import math
+import re
+import time
+import urllib.error
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -13,6 +18,7 @@ OPEN_METEO_DWD = "https://api.open-meteo.com/v1/dwd-icon"
 ICON_D2 = "dwd_icon_d2_native"
 ICON_SEAMLESS = "icon_seamless"  # ICON-D2, danach ICON-EU/global (inkl. native Gitter)
 BRIGHTSKY_ALERTS = "https://api.brightsky.dev/alerts"
+NINA = "https://warnung.bund.de/api31"
 DWD_POLLEN = "https://opendata.dwd.de/climate_environment/health/alerts/s31fg.json"
 
 
@@ -99,6 +105,7 @@ class Warning:
     description: str
     onset: datetime | None
     expires: datetime | None
+    source: str = "DWD"  # "DWD" oder "LHP" (Länderübergreifendes Hochwasserportal)
 
     @property
     def rank(self):
@@ -128,6 +135,92 @@ def fetch_warnings(cfg):
     tz = ZoneInfo(cfg["timezone"])
     d = get_json(BRIGHTSKY_ALERTS, {"lat": cfg["latitude"], "lon": cfg["longitude"], "tz": cfg["timezone"]})
     return parse_alerts(d, tz)
+
+
+def _in_area(geojson, lon, lat):
+    """Liegt der Punkt in einer Fläche des GeoJSON? (Strahltest; Löcher zählen als außen)"""
+    for feature in geojson.get("features", []):
+        geo = feature.get("geometry") or {}
+        polygons = {"Polygon": [geo.get("coordinates")],
+                    "MultiPolygon": geo.get("coordinates")}.get(geo.get("type"), [])
+        for rings in polygons:
+            inside = False
+            for ring in rings:
+                for (x1, y1, *_), (x2, y2, *_) in zip(ring, ring[1:]):
+                    if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                        inside = not inside
+            if inside:
+                return True
+    return False
+
+
+def parse_flood(d, tz):
+    """NINA-Einzelmeldung einer Hochwasserzentrale -> Warning (None: Entwarnung, Test ...)."""
+    if d.get("status", "Actual") != "Actual" or d.get("msgType") == "Cancel" or not d.get("info"):
+        return None
+    info = next((i for i in d["info"] if i.get("language", "").lower().startswith("de")), d["info"][0])
+    headline = (info.get("headline") or "").strip()
+    severity = (info.get("severity") or "").lower()
+    start = info.get("onset") or info.get("effective") or d.get("sent")
+    return Warning(
+        severity=severity if severity in SEVERITY_RANK else "minor",  # Vorwarnungen haben "Unknown"
+        event="HOCHWASSERGEFAHR" if "vorwarnung" in headline.lower() else "HOCHWASSER",
+        headline=headline or "Hochwasserwarnung",
+        description=" ".join(html.unescape(re.sub(r"<[^>]*>", " ", info.get("description") or "")).split()),
+        onset=datetime.fromisoformat(start).astimezone(tz) if start else None,
+        expires=datetime.fromisoformat(info["expires"]).astimezone(tz) if info.get("expires") else None,
+        source="LHP",
+    )
+
+
+_AREA_TTL = 3600
+_areas = {}  # (Meldung, Beginn, Standort) -> (abgerufen, gilt am Standort)
+
+
+def _nina(path):
+    """Wie get_json, aber None, wenn die Meldung inzwischen zurückgezogen wurde."""
+    try:
+        return get_json(f"{NINA}{path}")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def fetch_floods(cfg):
+    if not (cfg["warnings"]["enabled"] and cfg["warnings"]["flood"]):
+        raise NotConfigured("warnings.flood = false")
+    tz = ZoneInfo(cfg["timezone"])
+    lat, lon = cfg["latitude"], cfg["longitude"]
+    now = time.monotonic()
+    for key in [k for k, (t, _) in _areas.items() if now - t > _AREA_TTL]:
+        del _areas[key]
+    result = []
+    for m in get_json(f"{NINA}/lhp/mapData.json"):  # alle Meldungen in Deutschland
+        if m.get("type") == "Cancel":
+            continue
+        key = (m["id"], m.get("startDate"), lat, lon)
+        if key not in _areas:
+            area = _nina(f"/warnings/{m['id']}.geojson")
+            if area is None:
+                continue
+            _areas[key] = (now, _in_area(area, lon, lat))
+        if _areas[key][1]:
+            detail = _nina(f"/warnings/{m['id']}.json")
+            w = parse_flood(detail, tz) if detail else None
+            if w:
+                result.append(w)
+    return result
+
+
+def all_warnings(data):
+    """Wetter- und Hochwasserwarnungen, wichtigste zuerst: höhere Stufe, bei gleicher
+    Stufe Hochwasser vor Wetter, dann früherer Beginn. None, wenn beide Quellen fehlen."""
+    weather, floods = data.get("warnings"), data.get("floods")
+    if weather is None and floods is None:
+        return None
+    return sorted((weather or []) + (floods or []), key=lambda w: (
+        -w.rank, w.source != "LHP", w.onset.timestamp() if w.onset else math.inf))
 
 
 def active_warnings(warnings, now, min_severity, hours=24):

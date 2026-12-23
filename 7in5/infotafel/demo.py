@@ -62,6 +62,9 @@ def demo_values(now):
         "warnings": [Warning("moderate", "STURMBÖEN", "Amtliche WARNUNG vor STURMBÖEN",
                              "Es treten Sturmböen mit Geschwindigkeiten um 70 km/h aus südwestlicher Richtung auf.",
                              at(0, 14), at(1, 6))],
+        "floods": [Warning("minor", "HOCHWASSERGEFAHR", "Vorwarnung Hochwassergefahr",
+                           "An der Regnitz und kleineren Gewässern wird mit Ausuferungen gerechnet.",
+                           at(0, 6), at(2, 10), "LHP")],
         "pollen": {"Hasel": (0.0, 0.0), "Erle": (0.0, 0.0), "Birke": (0.0, 0.0), "Gräser": (0.5, 0.0),
                    "Ambrosia": (1.0, 0.5), "Beifuß": (0.0, 0.0), "Esche": (0.0, 0.0), "Roggen": (0.0, 0.0)},
         "fuel": [
